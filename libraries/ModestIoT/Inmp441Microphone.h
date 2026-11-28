@@ -57,6 +57,12 @@ struct AudioLevelReport {
     uint32_t windowInMilliseconds = 0;   ///< Real length of the window.
     float measuredSampleRateInHertz = 0; ///< Samples per second actually received (should be ~16000).
     int activeSlot = -1;                 ///< I2S slot carrying the microphone: 0 = left, 1 = right, -1 = unknown.
+    uint32_t rawNonZeroLeft = 0;         ///< Non-zero raw 24-bit words received in the left slot.
+    uint32_t rawNonZeroRight = 0;        ///< Non-zero raw 24-bit words received in the right slot.
+    int32_t rawMinimumLeft = 0;
+    int32_t rawMaximumLeft = 0;
+    int32_t rawMinimumRight = 0;
+    int32_t rawMaximumRight = 0;
     bool voiceActive = false;            ///< Voice-activity detector state at the end of the window.
     MicrophoneSignalStatus status = MicrophoneSignalStatus::STARTING;
 };
@@ -149,6 +155,9 @@ private:
         uint32_t droppedFrames = 0;
         uint32_t zeroFrames = 0;   ///< Frames where both slots were all zeros.
         uint32_t stuckFrames = 0;  ///< Frames where the active slot never changed value.
+        uint32_t rawNonZero[2] = {0, 0};
+        int32_t rawMinimum[2] = {INT32_MAX, INT32_MAX};
+        int32_t rawMaximum[2] = {INT32_MIN, INT32_MIN};
     };
 
     static void captureTaskEntry(void* taskParameters);

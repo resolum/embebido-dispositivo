@@ -140,6 +140,13 @@ void VoiceNodeDevice::processQueuedTelemetryData(const TelemetryPackage* telemet
         if (r.status != MicrophoneSignalStatus::OK) {
             SerialConsole::printf("      -> %s\n", Inmp441Microphone::describeStatusHint(r.status));
         }
+        SerialConsole::printf(
+            "      [I2S RAW] pines SCK=%d WS=%d SD=%d | "
+            "L: no-cero=%lu min=%ld max=%ld | R: no-cero=%lu min=%ld max=%ld\n",
+            microphone.getSckPin(), microphone.getWsPin(), microphone.getSdPin(),
+            static_cast<unsigned long>(r.rawNonZeroLeft), static_cast<long>(r.rawMinimumLeft),
+            static_cast<long>(r.rawMaximumLeft), static_cast<unsigned long>(r.rawNonZeroRight),
+            static_cast<long>(r.rawMinimumRight), static_cast<long>(r.rawMaximumRight));
     }
 
     if (jsonOutputEnabled && (reportsVisible || strcmp(type, "audio_level") != 0)) {

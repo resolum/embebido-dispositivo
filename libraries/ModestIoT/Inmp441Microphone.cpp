@@ -107,7 +107,21 @@ int Inmp441Microphone::chooseSlot(const int32_t* stereoWords, size_t frameCount)
     // Variation per slot: sum of |difference| between consecutive 24-bit samples.
     // A connected microphone always has some (its own noise); a pulled-down slot has none.
     uint32_t variation[2] = {0, 0};
+    uint32_t nonZero[2] = {0, 0};
+    int32_t rawMinimum[2] = {INT32_MAX, INT32_MAX};
+    int32_t rawMaximum[2] = {INT32_MIN, INT32_MIN};
     bool allZero = true;
+    for (size_t i = 0; i < frameCount; ++i) {
+        for (int s = 0; s < 2; ++s) {
+            const int32_t raw = stereoWords[i * 2 + s] >> 8;
+            if (raw != 0) {
+                ++nonZero[s];
+                allZero = false;
+            }
+            if (raw < rawMinimum[s]) rawMinimum[s] = raw;
+            if (raw > rawMaximum[s]) rawMaximum[s] = raw;
+        }
+    }
     for (size_t i = 1; i < frameCount; ++i) {
         for (int s = 0; s < 2; ++s) {
             const int32_t current = stereoWords[i * 2 + s] >> 8;
@@ -116,10 +130,6 @@ int Inmp441Microphone::chooseSlot(const int32_t* stereoWords, size_t frameCount)
             variation[s] = (variation[s] > UINT32_MAX - delta) ? UINT32_MAX : variation[s] + delta;
         }
     }
-    for (size_t i = 0; i < frameCount * 2 && allZero; ++i) {
-        allZero = stereoWords[i] == 0;
-    }
-
     int slot = activeSlot;
     if (channelMode == Channel::AUTO && !allZero) {
         if (slot < 0) {
@@ -140,6 +150,11 @@ int Inmp441Microphone::chooseSlot(const int32_t* stereoWords, size_t frameCount)
     }
 
     portENTER_CRITICAL(&lock);
+    for (int s = 0; s < 2; ++s) {
+        window.rawNonZero[s] += nonZero[s];
+        if (rawMinimum[s] < window.rawMinimum[s]) window.rawMinimum[s] = rawMinimum[s];
+        if (rawMaximum[s] > window.rawMaximum[s]) window.rawMaximum[s] = rawMaximum[s];
+    }
     if (allZero) {
         window.zeroFrames++;
     } else if (slot >= 0 && variation[slot] == 0) {
@@ -268,6 +283,11 @@ void Inmp441Microphone::processEvent(Event& event) {
     reportWindow.droppedFrames += tick.droppedFrames;
     reportWindow.zeroFrames += tick.zeroFrames;
     reportWindow.stuckFrames += tick.stuckFrames;
+    for (int s = 0; s < 2; ++s) {
+        reportWindow.rawNonZero[s] += tick.rawNonZero[s];
+        if (tick.rawMinimum[s] < reportWindow.rawMinimum[s]) reportWindow.rawMinimum[s] = tick.rawMinimum[s];
+        if (tick.rawMaximum[s] > reportWindow.rawMaximum[s]) reportWindow.rawMaximum[s] = tick.rawMaximum[s];
+    }
 
     if (voiceStatePending) {
         voiceStatePending = false;
@@ -293,6 +313,12 @@ void Inmp441Microphone::processEvent(Event& event) {
     report.noiseFloorInDbfs = noiseFloorReady ? noiseFloorInDbfs : -120.0f;
     report.measuredSampleRateInHertz = elapsed > 0 ? (w.sampleCount * 1000.0f) / elapsed : 0.0f;
     report.activeSlot = activeSlot;
+    report.rawNonZeroLeft = w.rawNonZero[0];
+    report.rawNonZeroRight = w.rawNonZero[1];
+    report.rawMinimumLeft = w.rawMinimum[0] == INT32_MAX ? 0 : w.rawMinimum[0];
+    report.rawMaximumLeft = w.rawMaximum[0] == INT32_MIN ? 0 : w.rawMaximum[0];
+    report.rawMinimumRight = w.rawMinimum[1] == INT32_MAX ? 0 : w.rawMinimum[1];
+    report.rawMaximumRight = w.rawMaximum[1] == INT32_MIN ? 0 : w.rawMaximum[1];
     report.voiceActive = voiceActive;
     report.gainInDecibels = getGainInDecibels();
 

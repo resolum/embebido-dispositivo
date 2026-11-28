@@ -59,10 +59,10 @@ static constexpr uint16_t    EDGE_PORT      = 8765;            // [server].port
 static constexpr const char* EDGE_PATH      = "/ws";           // [server].path
 static constexpr const char* BT_DEVICE_NAME = "Alivia-Mic-01";
 
-// Pines (sin cambios)
+// Pines conectados en el prototipo actual.
 static constexpr int MICROPHONE_SCK_PIN = 27;
 static constexpr int MICROPHONE_WS_PIN  = 14;
-static constexpr int MICROPHONE_SD_PIN  = 2;
+static constexpr int MICROPHONE_SD_PIN  = 33;  // GPIO 2 lleva el LED de la placa y anulaba la señal del INMP441
 static constexpr int SPEAKER_BCLK_PIN   = 26;
 static constexpr int SPEAKER_LRC_PIN    = 25;
 static constexpr int SPEAKER_DIN_PIN    = 22;
@@ -70,6 +70,8 @@ static constexpr int SPEAKER_DIN_PIN    = 22;
 // Bateria (opcional): BAT+ -> 100k -> BATTERY_PIN -> 100k -> GND. -1 = sin bateria (la telemetria sale sin ella).
 // Se informa al edge cada TELEMETRY_INTERVAL_MS; el edge avisa al familiar cuando baja del 20 %. Ver BatteryMonitor.h.
 // BATTERY_SIMULATED_PCT >= 0 envia ese porcentaje sin leer el pin (para probar sin bateria).
+// La entrada SD del microfono usa un pin ADC1; la lectura de bateria queda desactivada
+// hasta conectarla a otro pin ADC1 libre.
 static constexpr int   BATTERY_PIN            = 35;
 static constexpr float BATTERY_DIVIDER_RATIO  = 2.0f;
 static constexpr int   BATTERY_SIMULATED_PCT  = -1;
@@ -103,7 +105,16 @@ WebSocketGatewayClient edgeLink(connectivity, EDGE_HOST, EDGE_PORT, EDGE_PATH, l
 
 Inmp441Microphone microphone(MICROPHONE_SCK_PIN, MICROPHONE_WS_PIN, MICROPHONE_SD_PIN, AUDIO_SAMPLE_RATE);
 Max98357Speaker speaker(SPEAKER_BCLK_PIN, SPEAKER_LRC_PIN, SPEAKER_DIN_PIN, AUDIO_SAMPLE_RATE);
-VoiceNodeDevice voiceNode(DEVICE_ID, microphone, speaker, edgeLink, SCHEDULER_TICK_MS);
+// Ganancia digital del microfono. A 24 dB (el valor por defecto) la voz a menos de ~50 cm satura y Whisper entiende mal.
+static constexpr float MICROPHONE_GAIN_DB = 24.0f;
+
+static VoiceNodeSettings voiceNodeSettings() {
+    VoiceNodeSettings settings;
+    settings.microphoneGainDb = MICROPHONE_GAIN_DB;
+    return settings;
+}
+
+VoiceNodeDevice voiceNode(DEVICE_ID, microphone, speaker, edgeLink, SCHEDULER_TICK_MS, voiceNodeSettings());
 alivia::BatteryMonitor batteryMonitor(BATTERY_PIN, BATTERY_DIVIDER_RATIO);
 
 // Telemetria de bateria hacia el edge de voz: al conectarse y luego cada TELEMETRY_INTERVAL_MS.
